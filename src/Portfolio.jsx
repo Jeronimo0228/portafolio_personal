@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState, useCallback } from "react";
 import BookingWidget from "./BookingWidget.jsx";
+import { CLOUDKEEP, EPISODIOS, INSTAGRAM, LINKEDIN } from "./serie.js";
 
 /* ================= Data ================= */
 
@@ -12,6 +13,7 @@ const SATELLITES_RAW = [
   { id: "cumbre", label: "Cumbre", tag: "Gestión patrimonial", target: "sistema-cumbre" },
   { id: "erp", label: "ERP minero", tag: "Nómina y operación minera", target: "sistema-erp" },
   { id: "inmo", label: "Inmobiliaria", tag: "Agente de WhatsApp con IA", target: "sistema-inmo" },
+  { id: "cloudkeep", label: "CloudKeep", tag: "Aprende ciberseguridad e IA jugando", target: "divulgacion" },
   { id: "soc", label: "SOC", tag: "Ciberseguridad y respuesta a incidentes", target: "experiencia" },
   { id: "eafit", label: "EAFIT", tag: "Ingeniería de Sistemas · investigación", target: "formacion" },
 ];
@@ -31,6 +33,7 @@ const EDGES = SATELLITES.map((n) => ({ from: CORE, to: n }));
 // relaciones de segundo orden entre sistemas, no solo con el nodo central
 const CROSS_EDGES = [
   ["soc", "traza"],
+  ["cloudkeep", "soc"],
   ["eafit", "soc"],
 ].map(([a, b]) => ({ from: SATELLITES.find((n) => n.id === a), to: SATELLITES.find((n) => n.id === b) }));
 
@@ -147,18 +150,28 @@ const LAB = [
 
 const CERTS = ["ISC2 Certified in Cybersecurity (CC)", "ISO/IEC 27001:2022 Auditor Implementer", "Especialización en Ciberseguridad (en curso)"];
 
-const BOOT_LINES = [
-  "iniciando entorno...",
-  "montando arquitectura de sistemas...",
-  "sincronizando Benji · Cumbre · TRAZA...",
-  "verificando integridad — ok",
-  "listo.",
-];
+const BOOT_LINES = ["iniciando entorno...", "verificando integridad — ok", "listo."];
+const BOOT_KEY = "portafolio-visto";
+
+/** La pantalla de arranque sale una vez por sesión y nunca cuando el enlace apunta a una sección. */
+function shouldBoot() {
+  if (typeof window === "undefined" || window.location.hash) return false;
+  try {
+    if (sessionStorage.getItem(BOOT_KEY)) return false;
+    sessionStorage.setItem(BOOT_KEY, "1");
+  } catch {
+    return false;
+  }
+  return true;
+}
+
+const SECTIONS = ["divulgacion", "experiencia", "sistemas", "stack", "reservas", "contacto"];
+const SECTION_LABEL = { divulgacion: "divulgación" };
 
 /* ================= Hooks ================= */
 
 function usePrefersReducedMotion() {
-  const [reduced, setReduced] = useState(false);
+  const [reduced, setReduced] = useState(() => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   useEffect(() => {
     const m = window.matchMedia("(prefers-reduced-motion: reduce)");
     setReduced(m.matches);
@@ -188,7 +201,7 @@ function useReveal(reducedMotion) {
     obs.observe(el);
     return () => obs.disconnect();
   }, [reducedMotion]);
-  return [ref, visible];
+  return [ref, visible || reducedMotion];
 }
 
 /* ================= Small pieces ================= */
@@ -255,11 +268,11 @@ function BootScreen({ onDone, reducedMotion }) {
       return;
     }
     if (lineIdx < BOOT_LINES.length) {
-      const t = setTimeout(() => setLineIdx((i) => i + 1), lineIdx === 0 ? 260 : 340);
+      const t = setTimeout(() => setLineIdx((i) => i + 1), lineIdx === 0 ? 60 : 130);
       return () => clearTimeout(t);
     }
-    const t = setTimeout(() => setLeaving(true), 380);
-    const t2 = setTimeout(onDone, 900);
+    const t = setTimeout(() => setLeaving(true), 80);
+    const t2 = setTimeout(onDone, 260);
     return () => {
       clearTimeout(t);
       clearTimeout(t2);
@@ -276,7 +289,7 @@ function BootScreen({ onDone, reducedMotion }) {
       style={{
         background: "var(--ink)",
         opacity: leaving ? 0 : 1,
-        transition: "opacity 480ms ease",
+        transition: "opacity 180ms ease",
         pointerEvents: leaving ? "none" : "auto",
       }}
     >
@@ -302,7 +315,8 @@ function BootScreen({ onDone, reducedMotion }) {
 /* ================= Hero diagram ================= */
 
 function HeroDiagram({ reducedMotion }) {
-  const [drawn, setDrawn] = useState(reducedMotion);
+  const [drawnState, setDrawn] = useState(reducedMotion);
+  const drawn = drawnState || reducedMotion;
   const [hovered, setHovered] = useState(null);
   const [tilt, setTilt] = useState({ x: 0, y: 0 });
   const svgRef = useRef(null);
@@ -484,7 +498,7 @@ function HeroDiagram({ reducedMotion }) {
         style={{ fontFamily: "var(--font-mono)", color: hoveredNode ? "var(--accent-light)" : "var(--steel-light)" }}
       >
         <span style={{ color: "var(--accent)" }}>»</span>
-        <span>{hoveredNode ? `${hoveredNode.label} — ${hoveredNode.tag}` : "pasa el cursor sobre un nodo, o haz clic para ir al sistema"}</span>
+        <span>{hoveredNode ? `${hoveredNode.label} — ${hoveredNode.tag}` : "toca un nodo para ir al sistema"}</span>
       </div>
     </div>
   );
@@ -497,7 +511,7 @@ function FeaturedBlock({ project, index, reducedMotion, activeFilter, onFilterCl
     <Reveal reducedMotion={reducedMotion}>
       <div
         id={project.id}
-        className={`grid lg:grid-cols-12 gap-6 lg:gap-10 py-10 px-3 -mx-3 items-start rounded-sm transition-all hover:bg-white/[0.02] scroll-mt-20 ${index !== 0 ? "border-t" : ""}`}
+        className={`grid lg:grid-cols-12 gap-6 lg:gap-10 py-10 px-3 -mx-3 items-start rounded-sm transition-all hover:bg-white/[0.02] scroll-mt-28 ${index !== 0 ? "border-t" : ""}`}
         style={{ borderColor: "var(--line)", opacity: dimmed ? 0.35 : 1, filter: dimmed ? "grayscale(0.4)" : "none" }}
       >
         <div className={`lg:col-span-4 ${reversed ? "lg:order-2 lg:text-right" : ""}`}>
@@ -536,11 +550,93 @@ function FeaturedBlock({ project, index, reducedMotion, activeFilter, onFilterCl
   );
 }
 
+/* ================= Divulgación ================= */
+
+function Divulgacion({ reducedMotion }) {
+  const [sel, setSel] = useState(EPISODIOS[0]);
+  return (
+    <section id="divulgacion" className="max-w-5xl mx-auto px-6 py-16 border-t scroll-mt-28" style={{ borderColor: "var(--line)" }}>
+      <SectionLabel n="1">Divulgación</SectionLabel>
+      <Reveal reducedMotion={reducedMotion}>
+        <div className="grid lg:grid-cols-12 gap-10">
+          <div className="lg:col-span-7">
+            <h3 className="text-xl mb-2" style={{ fontFamily: "var(--font-display)", color: "var(--paper)" }}>Cadena de ataque</h3>
+            <p className="text-base leading-relaxed mb-5 max-w-[58ch]" style={{ color: "var(--paper-dim)" }}>
+              Una serie de 17 episodios en Instagram. Cada uno recorre un ataque, muestra por qué funcionó y qué lo habría detenido. Elige uno:
+            </p>
+            <div className="grid grid-cols-6 sm:grid-cols-9 gap-1.5 mb-5" role="group" aria-label="Episodios">
+              {EPISODIOS.map((e) => (
+                <button
+                  key={e.n}
+                  onClick={() => setSel(e)}
+                  aria-pressed={sel.n === e.n}
+                  aria-label={`Episodio ${e.n}: ${e.titulo}`}
+                  className="h-11 text-sm border rounded-sm transition-colors"
+                  style={{
+                    fontFamily: "var(--font-mono)",
+                    color: sel.n === e.n ? "var(--ink)" : "var(--paper-dim)",
+                    background: sel.n === e.n ? "var(--accent)" : "transparent",
+                    borderColor: sel.n === e.n ? "var(--accent)" : "var(--line)",
+                  }}
+                >
+                  {e.n}
+                </button>
+              ))}
+            </div>
+            <div className="sm:min-h-[15rem]" aria-live="polite">
+              <h4 className="text-lg mb-1" style={{ fontFamily: "var(--font-display)", color: "var(--accent-light)" }}>{sel.titulo}</h4>
+              <p className="text-base leading-relaxed mb-3 max-w-[58ch]" style={{ color: "var(--paper-dim)" }}>{sel.gancho}</p>
+              <ul className="space-y-1 mb-4">
+                {sel.rompe.map((x) => (
+                  <li key={x} className="text-sm flex gap-2" style={{ color: "var(--paper-dim)" }}>
+                    <span style={{ color: "var(--accent)" }}>✓</span>
+                    {x}
+                  </li>
+                ))}
+              </ul>
+              <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm" style={{ fontFamily: "var(--font-mono)", color: "var(--accent-light)" }}>
+                <a className="underline underline-offset-4 py-2" href={CLOUDKEEP + sel.practica} target="_blank" rel="noreferrer">practicar este ataque</a>
+                <a className="underline underline-offset-4 py-2" href={sel.reel ?? INSTAGRAM} target="_blank" rel="noreferrer">
+                  {sel.reel ? "ver episodio" : "seguir la serie en instagram"}
+                </a>
+              </div>
+            </div>
+          </div>
+          <div className="lg:col-span-5 lg:border-l lg:pl-10" style={{ borderColor: "var(--line)" }}>
+            <h3 className="text-xl mb-2" style={{ fontFamily: "var(--font-display)", color: "var(--paper)" }}>CloudKeep</h3>
+            <p className="text-base leading-relaxed mb-4" style={{ color: "var(--paper-dim)" }}>
+              Mi plataforma gratuita para aprender ciberseguridad e IA jugando. La nube es un castillo: defiendes sus murallas,
+              investigas incidentes reales en una terminal simulada y pones a prueba una IA vulnerable.
+            </p>
+            <ul className="space-y-1.5 mb-6">
+              {["Más de 2.800 preguntas de práctica", "Misiones basadas en incidentes públicos", "En español e inglés, sin instalar nada"].map((f) => (
+                <li key={f} className="text-sm flex gap-2" style={{ color: "var(--paper-dim)" }}>
+                  <span style={{ color: "var(--accent)" }}>—</span>
+                  {f}
+                </li>
+              ))}
+            </ul>
+            <a
+              href={CLOUDKEEP}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-block px-4 py-3 text-sm border rounded-sm"
+              style={{ fontFamily: "var(--font-mono)", color: "var(--paper)", borderColor: "var(--accent)" }}
+            >
+              jugar gratis
+            </a>
+          </div>
+        </div>
+      </Reveal>
+    </section>
+  );
+}
+
 /* ================= Main ================= */
 
 export default function Portfolio() {
   const reducedMotion = usePrefersReducedMotion();
-  const [booting, setBooting] = useState(true);
+  const [booting, setBooting] = useState(shouldBoot);
   const [scrollPct, setScrollPct] = useState(0);
   const fontsLoaded = useRef(false);
 
@@ -566,7 +662,7 @@ export default function Portfolio() {
 
   const [activeSection, setActiveSection] = useState("");
   useEffect(() => {
-    const ids = ["experiencia", "sistemas", "stack", "reservas", "contacto"];
+    const ids = SECTIONS;
     const els = ids.map((id) => document.getElementById(id)).filter(Boolean);
     if (!els.length) return;
     const obs = new IntersectionObserver(
@@ -660,24 +756,24 @@ export default function Portfolio() {
       <div
         style={{
           opacity: booting ? 0 : 1,
-          transition: "opacity 600ms ease 100ms",
+          transition: "opacity 260ms ease",
         }}
       >
         {/* nav */}
         <header className="sticky top-0 z-10 backdrop-blur border-b" style={{ borderColor: "var(--line)", background: "rgba(18,24,31,0.85)" }}>
-          <div className="max-w-5xl mx-auto px-6 py-4 flex items-center justify-between">
-            <span style={{ fontFamily: "var(--font-mono)", color: "var(--paper)" }} className="text-sm">
+          <div className="max-w-5xl mx-auto px-6 pt-4 pb-2 sm:py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-6">
+            <span style={{ fontFamily: "var(--font-mono)", color: "var(--paper)" }} className="text-sm shrink-0">
               J. Restrepo Ángel
             </span>
-            <nav className="hidden sm:flex gap-6 text-sm" style={{ fontFamily: "var(--font-mono)", color: "var(--steel-light)" }}>
-              {["experiencia", "sistemas", "stack", "reservas", "contacto"].map((id) => (
+            <nav aria-label="Secciones" className="flex gap-5 lg:gap-6 text-sm overflow-x-auto -mx-6 px-6 sm:mx-0 sm:px-0 [scrollbar-width:none]" style={{ fontFamily: "var(--font-mono)", color: "var(--steel-light)" }}>
+              {SECTIONS.map((id) => (
                 <a
                   key={id}
                   href={`#${id}`}
-                  className="relative pb-1"
+                  className="relative py-2 sm:py-0 sm:pb-1 whitespace-nowrap"
                   style={{ color: activeSection === id ? "var(--accent-light)" : "inherit" }}
                 >
-                  {id}
+                  {SECTION_LABEL[id] ?? id}
                   <span
                     className="absolute left-0 right-0 -bottom-0.5 h-px"
                     style={{
@@ -701,46 +797,46 @@ export default function Portfolio() {
                 className="inline-block w-1.5 h-1.5 rounded-full"
                 style={{ background: "var(--accent)", animation: reducedMotion ? "none" : "pulse 2.2s ease-in-out infinite" }}
               />
-              Medellín, Colombia
+              Ciberseguridad e IA · Medellín, Colombia
             </p>
             <h1 className="text-4xl sm:text-5xl leading-[1.08] mb-6" style={{ fontFamily: "var(--font-display)", color: "var(--paper)" }}>
-              Construyo los sistemas que sostienen decisiones reales.
+              Desarmo ciberataques y construyo sistemas que los resisten.
             </h1>
             <p className="text-lg leading-relaxed max-w-[52ch] mb-6" style={{ color: "var(--paper-dim)" }}>
-              Ingeniero de Sistemas, arquitecto de soluciones y consultor de IA y ciberseguridad.
-              Llevo productos de la arquitectura al despliegue: plataformas SaaS, ERPs, agentes de
-              IA y centros de operaciones de seguridad.
+              Soy Jerónimo Restrepo, arquitecto de soluciones y consultor de ciberseguridad e IA.
+              Explico cómo funcionan los ataques de hoy y llevo esa mirada a lo que construyo:
+              plataformas SaaS, agentes de IA y centros de operaciones de seguridad.
             </p>
             <div className="flex flex-wrap gap-3">
+              <a
+                href="#reservas"
+                className="px-4 py-3 text-sm border rounded-sm"
+                style={{ fontFamily: "var(--font-mono)", color: "var(--ink)", background: "var(--accent)", borderColor: "var(--accent)" }}
+              >
+                agendar diagnóstico
+              </a>
+              <a
+                href="#divulgacion"
+                className="px-4 py-3 text-sm border rounded-sm"
+                style={{ fontFamily: "var(--font-mono)", color: "var(--paper)", borderColor: "var(--steel)" }}
+              >
+                ver la serie
+              </a>
               <a
                 href="https://github.com/Jeronimo0228"
                 target="_blank"
                 rel="noreferrer"
-                className="px-4 py-2 text-sm border rounded-sm"
-                style={{ fontFamily: "var(--font-mono)", color: "var(--ink)", background: "var(--accent)", borderColor: "var(--accent)" }}
-              >
-                github.com/Jeronimo0228
-              </a>
-              <a
-                href="#reservas"
-                className="px-4 py-2 text-sm border rounded-sm"
+                className="px-4 py-3 text-sm border rounded-sm"
                 style={{ fontFamily: "var(--font-mono)", color: "var(--paper)", borderColor: "var(--line)" }}
               >
-                reservar sesión
-              </a>
-              <a
-                href="#contacto"
-                className="px-4 py-2 text-sm border rounded-sm"
-                style={{ fontFamily: "var(--font-mono)", color: "var(--paper)", borderColor: "var(--line)" }}
-              >
-                trabajemos juntos
+                github
               </a>
             </div>
             <div
               className="flex flex-wrap gap-x-5 gap-y-1 mt-8 pt-4 border-t text-xs"
               style={{ borderColor: "var(--line)", fontFamily: "var(--font-mono)", color: "var(--steel-light)" }}
             >
-              <span>sistemas activos: 05</span>
+              <span>sistemas destacados: 06</span>
               <span>certificaciones: 03</span>
               <span>idiomas: ES / EN</span>
             </div>
@@ -749,7 +845,7 @@ export default function Portfolio() {
         </section>
 
         {/* about strip */}
-        <section id="formacion" className="max-w-5xl mx-auto px-6 py-10 border-t scroll-mt-20" style={{ borderColor: "var(--line)" }}>
+        <section id="formacion" className="max-w-5xl mx-auto px-6 py-10 border-t scroll-mt-28" style={{ borderColor: "var(--line)" }}>
           <div className="grid sm:grid-cols-3 gap-6 text-sm">
             <div>
               <p style={{ fontFamily: "var(--font-mono)", color: "var(--accent-light)" }}>formación</p>
@@ -766,10 +862,12 @@ export default function Portfolio() {
           </div>
         </section>
 
+        <Divulgacion reducedMotion={reducedMotion} />
+
         {/* experience */}
-        <section id="experiencia" className="border-t scroll-mt-20" style={{ borderColor: "var(--line)", background: "var(--ink-raised)" }}>
+        <section id="experiencia" className="border-t scroll-mt-28" style={{ borderColor: "var(--line)", background: "var(--ink-raised)" }}>
           <div className="max-w-5xl mx-auto px-6 py-16">
-            <SectionLabel n="1">Experiencia</SectionLabel>
+            <SectionLabel n="2">Experiencia</SectionLabel>
             <div className="space-y-2">
               {EXPERIENCE.map((e) => (
                 <Reveal reducedMotion={reducedMotion} key={e.role}>
@@ -808,9 +906,9 @@ export default function Portfolio() {
         </section>
 
         {/* featured systems */}
-        <section id="sistemas" className="max-w-5xl mx-auto px-6 py-16 border-t scroll-mt-20" style={{ borderColor: "var(--line)" }}>
+        <section id="sistemas" className="max-w-5xl mx-auto px-6 py-16 border-t scroll-mt-28" style={{ borderColor: "var(--line)" }}>
           <div className="flex flex-wrap items-baseline justify-between gap-3 mb-8">
-            <SectionLabel n="2">Sistemas destacados</SectionLabel>
+            <SectionLabel n="3">Sistemas destacados</SectionLabel>
             {activeFilter && (
               <button
                 onClick={() => setActiveFilter(null)}
@@ -838,7 +936,7 @@ export default function Portfolio() {
         {/* client work */}
         <section className="border-t" style={{ borderColor: "var(--line)", background: "var(--ink-raised)" }}>
           <div className="max-w-5xl mx-auto px-6 py-16">
-            <SectionLabel n="3">Proyectos colaborativos</SectionLabel>
+            <SectionLabel n="4">Proyectos colaborativos</SectionLabel>
             <Reveal reducedMotion={reducedMotion}>
               <div className="border rounded-sm overflow-hidden" style={{ borderColor: "var(--line)" }}>
                 {CLIENT_WORK.map((c, i) => (
@@ -857,8 +955,8 @@ export default function Portfolio() {
         </section>
 
         {/* stack */}
-        <section id="stack" className="max-w-5xl mx-auto px-6 py-16 border-t scroll-mt-20" style={{ borderColor: "var(--line)" }}>
-          <SectionLabel n="4">Caja de herramientas</SectionLabel>
+        <section id="stack" className="max-w-5xl mx-auto px-6 py-16 border-t scroll-mt-28" style={{ borderColor: "var(--line)" }}>
+          <SectionLabel n="5">Caja de herramientas</SectionLabel>
           <p className="text-xs mb-6" style={{ fontFamily: "var(--font-mono)", color: "var(--steel-light)" }}>
             clic en una tecnología para ver en qué sistemas la uso
           </p>
@@ -883,7 +981,7 @@ export default function Portfolio() {
         {/* lab */}
         <section className="border-t" style={{ borderColor: "var(--line)", background: "var(--ink-raised)" }}>
           <div className="max-w-5xl mx-auto px-6 py-16">
-            <SectionLabel n="5">Laboratorio académico</SectionLabel>
+            <SectionLabel n="6">Laboratorio académico</SectionLabel>
             <Reveal reducedMotion={reducedMotion}>
               <div className="grid md:grid-cols-2 gap-x-10 gap-y-2">
                 {LAB.map((l) => (
@@ -898,9 +996,9 @@ export default function Portfolio() {
         </section>
 
         {/* booking */}
-        <section id="reservas" className="border-t scroll-mt-20" style={{ borderColor: "var(--line)", background: "var(--ink-raised)" }}>
+        <section id="reservas" className="border-t scroll-mt-28" style={{ borderColor: "var(--line)", background: "var(--ink-raised)" }}>
           <div className="max-w-5xl mx-auto px-6 py-16">
-            <SectionLabel n="6">Reservas</SectionLabel>
+            <SectionLabel n="7">Reservas</SectionLabel>
             <Reveal reducedMotion={reducedMotion}>
               <div className="mb-8 max-w-[62ch]">
                 <p className="text-base leading-relaxed mb-2" style={{ color: "var(--paper-dim)" }}>
@@ -922,11 +1020,11 @@ export default function Portfolio() {
           <Reveal reducedMotion={reducedMotion}>
             <div className="max-w-xl">
               <h2 className="text-3xl mb-4" style={{ fontFamily: "var(--font-display)", color: "var(--paper)" }}>
-                ¿Tienes un sistema por construir?
+                ¿Quieres saber por dónde te entrarían?
               </h2>
               <p className="text-base leading-relaxed mb-8" style={{ color: "var(--paper-dim)" }}>
-                Desde Punto D' Partida trabajo en desarrollo de software, arquitectura de soluciones
-                e IA aplicada para clientes en Colombia y la región. Creer, crear, crecer — esa es la idea.
+                Agenda un diagnóstico o cuéntame qué necesitas construir. Desde Punto D' Partida trabajo en
+                ciberseguridad, desarrollo de software e IA aplicada para clientes en Colombia y la región.
               </p>
               <div className="flex flex-wrap gap-3 mb-6">
                 <a
@@ -934,7 +1032,7 @@ export default function Portfolio() {
                   className="px-5 py-3 text-sm border rounded-sm"
                   style={{ fontFamily: "var(--font-mono)", color: "var(--ink)", background: "var(--accent)", borderColor: "var(--accent)" }}
                 >
-                  reservar sesión
+                  agendar diagnóstico
                 </a>
                 <a
                   href="mailto:jeronimorestrepo48@gmail.com"
@@ -946,13 +1044,22 @@ export default function Portfolio() {
                   <span style={{ fontSize: 11, opacity: 0.75 }}>{copied === "email" ? "✓ copiado" : ""}</span>
                 </a>
                 <a
-                  href="https://linkedin.com/in/jerónimo-restrepo-b6615a332"
+                  href={LINKEDIN}
                   target="_blank"
                   rel="noreferrer"
                   className="px-5 py-3 text-sm border rounded-sm"
                   style={{ fontFamily: "var(--font-mono)", color: "var(--paper)", borderColor: "var(--line)" }}
                 >
                   linkedin
+                </a>
+                <a
+                  href={INSTAGRAM}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="px-5 py-3 text-sm border rounded-sm"
+                  style={{ fontFamily: "var(--font-mono)", color: "var(--paper)", borderColor: "var(--line)" }}
+                >
+                  instagram
                 </a>
               </div>
               <button
@@ -970,9 +1077,9 @@ export default function Portfolio() {
         </section>
 
         <footer className="border-t" style={{ borderColor: "var(--line)" }}>
-          <div className="max-w-5xl mx-auto px-6 py-8 flex flex-wrap justify-between gap-2 text-xs" style={{ fontFamily: "var(--font-mono)", color: "var(--steel)" }}>
+          <div className="max-w-5xl mx-auto px-6 py-8 flex flex-wrap justify-between gap-2 text-xs" style={{ fontFamily: "var(--font-mono)", color: "var(--steel-light)" }}>
             <span>Punto D' Partida — Creer · Crear · Crecer</span>
-            <span>Medellín, Colombia</span>
+            <a href="/links/" style={{ color: "var(--steel-light)" }} className="underline underline-offset-4">todos mis enlaces</a>
           </div>
         </footer>
       </div>
